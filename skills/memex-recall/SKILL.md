@@ -8,6 +8,10 @@ whenToUse: When the current task likely overlaps with prior work — debugging a
 
 You have access to a Zettelkasten memory system via the `memex` CLI. Before starting this task, search your memory for relevant prior knowledge.
 
+## Helios Retrieve-First Rule
+
+Before task work, run targeted recall whenever memory may be relevant. Prefer cards with `type: learning` or `type: error`, because those carry reusable lessons and recovery patterns. State what you found, including when nothing useful was found, and explain how the findings change the plan before proceeding.
+
 ## Tools Available
 
 Three equivalent interfaces — use whichever your environment supports:
@@ -61,6 +65,21 @@ digraph recall {
 
 Generate 1-3 search keywords from the current task and run `memex search <keyword>` for each. This is faster and more focused than reading the full index.
 
+Start with likely lesson/error queries when debugging or continuing prior work:
+
+```bash
+memex search "learning <task keywords>" --compact --limit 8
+memex search "error <task keywords>" --compact --limit 8
+```
+
+If semantic search is configured locally, you may also use:
+
+```bash
+memex search "<task keywords>" --semantic --compact --limit 8
+```
+
+If semantic search fails, fall back to keyword search and continue.
+
 ### Step 2: Read the keyword index (when needed)
 
 If you need a broad overview of what's in memory (e.g. first time working in this area, or the task is vague), run `memex read index`. The index is a curated concept → card mapping. It's much smaller than all cards combined and gives you entry points.
@@ -71,7 +90,11 @@ When you read a card and see `[[links]]` in the prose, decide if they're worth f
 
 ### Step 4: Summarize and proceed
 
-When you have enough context, summarize your findings and proceed with the task.
+When you have enough context, summarize your findings and proceed with the task. Include:
+
+- Relevant cards found, especially `type: learning` and `type: error`
+- Which findings change the plan
+- If no useful memory was found, say so briefly
 
 ## Guardrails
 

@@ -8,6 +8,13 @@ whenToUse: After completing any task involving code changes, architectural decis
 
 You have access to a Zettelkasten memory system via the `memex` CLI. After completing this task, reflect on what you learned and save valuable insights.
 
+## Helios Memory Protocol
+
+- End every non-trivial task by writing exactly one task-end card with `type: learning` or `type: error`.
+- Set `maturity` on every new card. Use `seedling` by default, `budding` when validated across multiple examples, and `evergreen` only for stable durable knowledge.
+- Highest-priority don't-save threshold: never write a card you could regenerate in one step from an existing card. Skip trivia, obvious facts, and duplicate summaries.
+- Before writing, retrieve related cards and prefer existing `type: learning` or `type: error` cards when deciding whether to create, update, or skip.
+
 ## Tools Available
 
 Three equivalent interfaces — use whichever your environment supports:
@@ -42,7 +49,7 @@ The rest of this skill uses `memex` CLI syntax for brevity.
 digraph retro {
     "Task completed" -> "Distill: what insights came from this task?";
     "Distill: what insights came from this task?" -> "Any insights worth keeping?" [shape=diamond];
-    "Any insights worth keeping?" -> "Done, no card written" [label="no"];
+    "Any insights worth keeping?" -> "Write exactly one learning/error task-end card if non-trivial" [label="no"];
     "Any insights worth keeping?" -> "For each insight: draft atomic card" [label="yes"];
     "For each insight: draft atomic card" -> "Fact Hygiene Check (WHO/WHAT-WHEN/RELATIONSHIP)";
     "Fact Hygiene Check (WHO/WHAT-WHEN/RELATIONSHIP)" -> "Ambiguity found?" [shape=diamond];
@@ -63,16 +70,17 @@ digraph retro {
 ```
 
 1. Ask yourself: what did I learn from this task that would be useful in the future?
-2. If nothing worth remembering, skip — not every task produces insights
-3. For each insight, draft an **atomic card** (one insight per card)
-4. **Fact Hygiene Check** — before writing, scan the draft for implicit context that a stranger (or future AI) couldn't decode. Ask three questions:
+2. Apply the don't-save threshold: if the result is trivia, obvious, or regenerable in one step from an existing card, do not create a duplicate insight card
+3. For non-trivial tasks, still end with exactly one `type: learning` or `type: error` card that captures the reusable outcome or why nothing new was saved
+4. Draft an **atomic card** (one insight per card)
+5. **Fact Hygiene Check** — before writing, scan the draft for implicit context that a stranger (or future AI) couldn't decode. Ask three questions:
    - **WHO**: Every project/product/team mentioned — is it the user's own work or external? Would a reader with zero context know?
    - **WHAT-WHEN**: Every number (days, tokens, cost) — is it bound to a specific project name and time period?
    - **RELATIONSHIP**: Words like "对标/参照/基于/借鉴/reference" — spell out the actual relationship (authored, benchmarked against, forked from, inspired by, etc.)
    - If any answer is "a stranger couldn't tell", **fix the draft before writing**. One sentence of context prevents hallucinated narratives downstream.
-5. Before writing, `memex search` for related existing cards
-6. **Dedup check**: If an existing card already covers this insight, `memex read` it, then update it by appending new information (use `memex write` with the full updated content)
-7. If it's genuinely new, write a new card with `[[links]]` to related cards in the prose
+6. Before writing, `memex search` for related existing cards; prefer `type: learning` and `type: error` candidates
+7. **Dedup check**: If an existing card already covers this insight, `memex read` it, then update it by appending new information (use `memex write` with the full updated content)
+8. If it's genuinely new, write a new card with `[[links]]` to related cards in the prose
 
 ## Card Format
 
@@ -81,6 +89,8 @@ digraph retro {
 title: <descriptive title>
 created: <today's date YYYY-MM-DD>
 source: <auto-filled by client>
+type: learning
+maturity: seedling
 category: <optional category>
 ---
 
@@ -89,17 +99,17 @@ category: <optional category>
 <Natural language sentences with [[links]] to related cards, explaining WHY they're related.>
 ```
 
-Note: You do NOT need to include `modified` — the CLI auto-sets it on write.
+Use `type: error` instead of `type: learning` when the task exposed a reusable failure signature, recovery path, or prevention rule. Note: You do NOT need to include `modified` — the CLI auto-sets it on write.
 
 ## Rules
 
-- **Atomic**: One insight per card. If you have 3 insights, write 3 cards.
+- **Atomic**: One insight per card. For Helios task-end capture, write exactly one `type: learning` or `type: error` card.
 - **Own words**: Don't copy-paste. Distill and rephrase — this is the Feynman method.
 - **Link in context**: `[[links]]` must be embedded in sentences that explain the relationship.
   - Good: "This contradicts what we found in [[jwt-migration]] — stateless tokens can't be revoked."
   - Bad: "Related: [[jwt-migration]]"
 - **Slug**: English kebab-case, descriptive. e.g., `jwt-revocation-blacklist-pattern`
-- **Don't over-record**: Only save insights that would change how you approach a similar task in the future.
+- **Don't over-record**: Only save insights that would change how you approach a similar task in the future. Never save a card that can be regenerated in one step from an existing card.
 - **Preserve frontmatter on update**: When updating an existing card, preserve its original frontmatter fields (title, created). Only append to the body. `source` is auto-managed by the MCP server.
 - **No raw secrets**: Never write actual secrets, credentials, tokens, or exact secret file contents into memory. Use redacted examples and abstract descriptions instead.
 

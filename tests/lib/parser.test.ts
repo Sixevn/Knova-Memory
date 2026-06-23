@@ -15,7 +15,22 @@ Body content here.`;
     const result = parseFrontmatter(content);
     expect(result.data.title).toBe("Test Card");
     expect(result.data.source).toBe("retro");
+    expect(result.data.maturity).toBe("seedling");
     expect(result.content).toContain("Body content here.");
+  });
+
+  it("defaults legacy card maturity to seedling when frontmatter omits it", () => {
+    const content = `---
+title: Legacy Card
+created: 2026-03-18
+source: retro
+type: insight
+---
+
+Body content here.`;
+
+    const result = parseFrontmatter(content);
+    expect(result.data.maturity).toBe("seedling");
   });
 
   it("returns empty data for content without frontmatter", () => {
@@ -216,6 +231,8 @@ describe("stringifyFrontmatter", () => {
       title: "Test: roundtrip",
       created: "2026-03-24",
       source: "retro",
+      type: "learning",
+      maturity: "evergreen",
     };
     const body = "Some body with [[links]]";
     const serialized = stringifyFrontmatter(body, original);
@@ -224,6 +241,8 @@ describe("stringifyFrontmatter", () => {
     // gray-matter parses bare dates as Date objects
     expect(parsed.data.created).toBeInstanceOf(Date);
     expect(parsed.data.source).toBe("retro");
+    expect(parsed.data.type).toBe("learning");
+    expect(parsed.data.maturity).toBe("evergreen");
     expect(parsed.content.trim()).toBe(body);
   });
 

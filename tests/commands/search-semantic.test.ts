@@ -67,6 +67,7 @@ describe("searchCommand with --semantic", () => {
       `---
 title: Authentication Patterns
 created: 2026-03-18
+type: insight
 ---
 
 OAuth2 and JWT authentication patterns for web services.
@@ -79,6 +80,7 @@ See [[session-mgmt]] for related session management.`
       `---
 title: Caching Strategy
 created: 2026-03-18
+type: insight
 ---
 
 Redis vs Memcached for high-throughput caching.`
@@ -89,6 +91,7 @@ Redis vs Memcached for high-throughput caching.`
       `---
 title: Deployment Guide
 created: 2026-03-18
+type: insight
 ---
 
 Docker and Kubernetes deployment best practices.`
@@ -206,6 +209,22 @@ Docker and Kubernetes deployment best practices.`
     expect(provider.embedCalls.length).toBe(0);
   });
 
+  it("returns a clear error when configured Ollama provider is unreachable", async () => {
+    const result = await searchCommand(store, "login security", {
+      semantic: true,
+      memexHome: tmpDir,
+      config: {
+        nestedSlugs: false,
+        embeddingProvider: "ollama",
+        ollamaBaseUrl: "http://localhost:1",
+      },
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(result.output).toContain("Semantic search failed");
+    expect(result.output).toContain("Cannot connect to Ollama");
+  });
+
   it("compact:true with semantic search returns one-line results with scores", async () => {
     const provider = createMockProvider();
     const result = await searchCommand(store, "login security", {
@@ -240,6 +259,7 @@ describe("semantic search hybrid scoring", () => {
       `---
 title: JWT Guide
 created: 2026-03-18
+type: insight
 ---
 
 JWT tokens are used for stateless authentication. JWT JWT JWT.`
@@ -251,6 +271,7 @@ JWT tokens are used for stateless authentication. JWT JWT JWT.`
       `---
 title: Cooking Tips
 created: 2026-03-18
+type: insight
 ---
 
 How to make the perfect sourdough bread.`

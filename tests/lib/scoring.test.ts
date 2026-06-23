@@ -157,6 +157,11 @@ describe("buildSearchableFields", () => {
     expect(fields.category).toBe("");
     expect(fields.tags).toEqual([]);
   });
+
+  it("extracts card type", () => {
+    const fields = buildSearchableFields("test", { type: "learning" }, "body", []);
+    expect(fields.type).toBe("learning");
+  });
 });
 
 describe("scoreCard — token matching boundaries", () => {
@@ -206,6 +211,13 @@ describe("scoreCard — token matching boundaries", () => {
     const match = scoreCard(["publishing"], ["publishing"], fields);
     expect(match).not.toBeNull();
     expect(match!.matchedFields.some(f => f.startsWith("category:"))).toBe(true);
+  });
+
+  it("learning matches card type exactly", () => {
+    const fields = buildSearchableFields("card", { title: "Card", type: "learning" }, "no relevant body", []);
+    const match = scoreCard(["learning"], ["learning"], fields);
+    expect(match).not.toBeNull();
+    expect(match!.matchedFields).toContain("type:learning");
   });
 
   it("auth matches slug jwt-auth-pattern via segment", () => {

@@ -159,6 +159,25 @@ How to configure load balancers and DNS.`
     expect(result.output).toContain("jwt-migration");
   });
 
+  it("finds cards by type", async () => {
+    const cardsDir = join(tmpDir, "cards");
+    await writeFile(
+      join(cardsDir, "install-failure.md"),
+      `---
+title: Install Failure
+type: error
+---
+
+Dependency setup failed in a reusable way.`
+    );
+    store.invalidateCache();
+
+    const result = await searchCommand(store, "error");
+    expect(result.output).toContain("install-failure");
+    expect(result.output).toContain("Matched:");
+    expect(result.output).toContain("type");
+  });
+
   // --- Token boundary: auth vs author ---
 
   it("auth does NOT match author in body text", async () => {

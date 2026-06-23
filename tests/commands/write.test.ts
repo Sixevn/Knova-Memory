@@ -24,6 +24,7 @@ describe("writeCommand", () => {
 title: Test Card
 created: 2026-03-18
 source: retro
+type: insight
 ---
 
 Body here.`;
@@ -33,12 +34,36 @@ Body here.`;
 
     const written = await readFile(join(tmpDir, "cards", "test-card.md"), "utf-8");
     expect(written).toContain("title: Test Card");
+    expect(written).toContain("type: insight");
+    expect(written).toContain("maturity: seedling");
     expect(written).toContain("modified:");
+  });
+
+  it("round-trips type and maturity frontmatter", async () => {
+    const input = `---
+title: Protocol Card
+created: 2026-03-18
+source: retro
+type: learning
+maturity: budding
+---
+
+Body with [[links]].`;
+
+    const result = await writeCommand(store, "protocol-card", input);
+    expect(result.success).toBe(true);
+
+    const written = await readFile(join(tmpDir, "cards", "protocol-card.md"), "utf-8");
+    const { data, content } = parseFrontmatter(written);
+    expect(data.type).toBe("learning");
+    expect(data.maturity).toBe("budding");
+    expect(content).toContain("[[links]]");
   });
 
   it("rejects card missing required frontmatter", async () => {
     const input = `---
 title: Missing Source
+type: insight
 ---
 
 Body.`;
@@ -48,11 +73,60 @@ Body.`;
     expect(result.error).toContain("created");
   });
 
+  it("rejects card missing type frontmatter", async () => {
+    const input = `---
+title: Missing Type
+created: 2026-03-18
+source: retro
+---
+
+Body.`;
+
+    const result = await writeCommand(store, "missing-type", input);
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("type");
+  });
+
+  it("rejects card with invalid type", async () => {
+    const input = `---
+title: Bad Type
+created: 2026-03-18
+source: retro
+type: note
+---
+
+Body.`;
+
+    const result = await writeCommand(store, "bad-type", input);
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("Invalid type");
+    expect(result.error).toContain("learning");
+    expect(result.error).toContain("error");
+  });
+
+  it("rejects card with invalid maturity", async () => {
+    const input = `---
+title: Bad Maturity
+created: 2026-03-18
+source: retro
+type: insight
+maturity: stale
+---
+
+Body.`;
+
+    const result = await writeCommand(store, "bad-maturity", input);
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("Invalid maturity");
+    expect(result.error).toContain("evergreen");
+  });
+
   it("auto-sets modified date", async () => {
     const input = `---
 title: Test
 created: 2026-03-18
 source: manual
+type: fact
 ---
 
 Body.`;
@@ -73,6 +147,7 @@ Body.`;
 title: Date Test
 created: 2026-03-18
 source: retro
+type: fact
 ---
 
 Body.`;
@@ -90,6 +165,7 @@ Body.`;
 title: Secret
 created: 2026-03-18
 source: retro
+type: error
 ---
 
 OPENAI_API_KEY=sk-proj-abc123DEF456ghi789JKL012mno345PQR`;
@@ -105,6 +181,7 @@ OPENAI_API_KEY=sk-proj-abc123DEF456ghi789JKL012mno345PQR`;
 title: Remote
 created: 2026-03-18
 source: retro
+type: fact
 ---
 
 Remote: https://user:secret1234567890@github.com/org/repo.git`;
@@ -126,6 +203,7 @@ Remote: https://user:secret1234567890@github.com/org/repo.git`;
 title: No Sync
 created: 2026-03-18
 source: retro
+type: insight
 ---
 
 Body.`;

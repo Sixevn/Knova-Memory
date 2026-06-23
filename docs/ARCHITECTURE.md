@@ -110,6 +110,8 @@ title: Short Noun Phrase (<=60 chars)
 created: 2025-01-15
 modified: 2025-01-16
 source: claude-code
+type: learning
+maturity: seedling
 category: backend
 tags: [typescript, gotcha]
 status: conflict
@@ -121,7 +123,9 @@ This connects to [[jwt-revocation]] because stateless tokens
 need server-side revocation via [[blacklist-pattern]].
 ```
 
-**Required fields**: `title`, `created`, `source`
+**Required fields**: `title`, `created`, `source`, `type`
+**Allowed `type` values**: `decision`, `fact`, `idea`, `insight`, `deadend`, `source`, `question`, `moc`, `learning`, `error`
+**Optional `maturity` values**: `seedling`, `budding`, `evergreen`; absent legacy values read as `seedling`
 **Auto-managed**: `modified` (updated on every write), `source` (injected by MCP server from clientInfo)
 
 ### Slug Rules

@@ -20,6 +20,7 @@ export interface SearchableFields {
   slug: string;
   title: string;
   tags: string[];
+  type: string;
   category: string;
   headings: string[];        // extracted heading lines
   wikilinks: string[];
@@ -39,6 +40,7 @@ const FIELD_WEIGHTS = {
   slug: 5,
   title: 5,
   tags: 4,
+  type: 4,
   category: 3,
   headings: 3,
   wikilinks: 2,
@@ -206,6 +208,10 @@ function matchTokenInField(
       return 0;
     }
 
+    case "type": {
+      return fields.type.toLowerCase() === t ? weight : 0;
+    }
+
     case "category": {
       const cat = fields.category.toLowerCase();
       if (cat === t) return weight; // whole exact
@@ -293,6 +299,7 @@ export function buildSearchableFields(
   }
 
   const category = typeof data.category === "string" ? data.category : "";
+  const type = typeof data.type === "string" ? data.type : "";
 
   // Extract headings from content
   const headings: string[] = [];
@@ -304,13 +311,14 @@ export function buildSearchableFields(
 
   const bodyLines = content.split("\n");
 
-  return { slug, title, tags, category, headings, wikilinks, body: content, bodyLines };
+  return { slug, title, tags, type, category, headings, wikilinks, body: content, bodyLines };
 }
 
 // ---- Scoring ----
 
 const FIELD_ORDER: (keyof typeof FIELD_WEIGHTS)[] = [
   "slug", "title", "tags", "category", "headings", "wikilinks", "body",
+  "type",
 ];
 
 /**

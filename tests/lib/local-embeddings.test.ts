@@ -64,6 +64,17 @@ describe("createEmbeddingProvider", () => {
     expect(provider.model).toBe("nomic-embed-text");
   });
 
+  it("creates ollama provider with configured local model", async () => {
+    const provider = await createEmbeddingProvider({
+      type: "ollama",
+      ollamaModel: "nomic-embed-text",
+      ollamaBaseUrl: "http://localhost:11434",
+    });
+
+    expect(provider).toBeInstanceOf(OllamaEmbeddingProvider);
+    expect(provider.model).toBe("nomic-embed-text");
+  });
+
   it("falls back to local when no API key and node-llama-cpp is available", async () => {
     delete process.env.OPENAI_API_KEY;
     delete process.env.MEMEX_EMBEDDING_PROVIDER;
