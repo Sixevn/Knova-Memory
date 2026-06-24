@@ -131,7 +131,7 @@ describe("MCP server", () => {
 
   it("memex_write creates a new card", async () => {
     await setup();
-    const content = "---\ntitle: New Card\ncreated: 2026-01-01\nsource: retro\n---\nNew content";
+    const content = "---\ntitle: New Card\ncreated: 2026-01-01\nsource: retro\ntype: insight\n---\nNew content";
     const writeResult = await client.callTool({ name: "memex_write", arguments: { slug: "new-card", content } });
     expect(writeResult.isError).toBeFalsy();
 
@@ -142,7 +142,7 @@ describe("MCP server", () => {
 
   it("memex_write rejects actual token values", async () => {
     await setup();
-    const content = "---\ntitle: Secret\ncreated: 2026-01-01\nsource: retro\n---\nsk-proj-abc123DEF456ghi789JKL012mno345PQR";
+    const content = "---\ntitle: Secret\ncreated: 2026-01-01\nsource: retro\ntype: error\n---\nsk-proj-abc123DEF456ghi789JKL012mno345PQR";
     const result = await client.callTool({ name: "memex_write", arguments: { slug: "secret", content } });
     expect(result.isError).toBe(true);
     const text = (result.content as Array<{ text: string }>)[0].text;
@@ -151,7 +151,7 @@ describe("MCP server", () => {
 
   it("memex_write masks tokenized URLs", async () => {
     await setup();
-    const content = "---\ntitle: Remote\ncreated: 2026-01-01\nsource: retro\n---\nhttps://user:secret1234567890@github.com/org/repo";
+    const content = "---\ntitle: Remote\ncreated: 2026-01-01\nsource: retro\ntype: fact\n---\nhttps://user:secret1234567890@github.com/org/repo";
     const writeResult = await client.callTool({ name: "memex_write", arguments: { slug: "remote", content } });
     expect(writeResult.isError).toBeFalsy();
     const writeText = (writeResult.content as Array<{ text: string }>)[0].text;

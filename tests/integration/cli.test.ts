@@ -50,6 +50,7 @@ describe("CLI integration", () => {
 title: Test Card
 created: 2026-03-18
 source: manual
+type: insight
 ---
 
 Hello world.`;
@@ -94,6 +95,7 @@ Hello world.`;
 title: Nested Card
 created: 2026-03-18
 source: manual
+type: insight
 ---
 
 Nested content.`;

@@ -333,71 +333,76 @@ async function semanticSearch(
     }
   }
 
-  // Build / refresh embedding cache
-  const memexHome = options.memexHome ?? "";
-  const cache = new EmbeddingCache(memexHome, provider.model);
-  await cache.load();
+  try {
+    // Build / refresh embedding cache
+    const memexHome = options.memexHome ?? "";
+    const cache = new EmbeddingCache(memexHome, provider.model);
+    await cache.load();
 
-  // embedCards works on a single store; iterate unique stores
-  for (const { store: s } of groupByStore(allCards)) {
-    await embedCards(s, provider, cache);
+    // embedCards works on a single store; iterate unique stores
+    for (const { store: s } of groupByStore(allCards)) {
+      await embedCards(s, provider, cache);
+    }
+    await cache.save();
+
+    // Embed the query
+    const [queryVector] = await provider.embed([query]);
+
+    // Run keyword matching for hybrid scoring (returns 0-1 normalized scores)
+    const keywordScores = await computeKeywordScores(query, allCards);
+
+    // Compute scores for all cards
+    type ScoredCard = { slug: string; store: CardStore; dirPrefix: string; score: number };
+    const scored: ScoredCard[] = [];
+
+    for (const card of allCards) {
+      const entry = cache.get(card.slug);
+      if (!entry) continue;
+
+      const semScore = cosineSimilarity(queryVector, entry.vector);
+      const kwScore = keywordScores.get(card.slug) ?? 0;
+
+      // Hybrid scoring: semantic + additive keyword boost
+      // Keyword match always helps, never hurts
+      const finalScore = semScore + 0.3 * kwScore;
+
+      scored.push({ slug: card.slug, store: card.store, dirPrefix: card.dirPrefix, score: finalScore });
+    }
+
+    // Sort descending by score, take top N
+    scored.sort((a, b) => b.score - a.score);
+    const topCards = scored.slice(0, limit);
+
+    const results: string[] = [];
+    for (const card of topCards) {
+      const raw = await card.store.readCard(card.slug);
+      const { data, content } = parseFrontmatter(raw);
+      const links = extractLinks(content);
+      const paragraphs = content.trim().split(/\n\n+/);
+      const firstParagraph = paragraphs[0]?.trim() || "";
+
+      const prefixedSlug = shouldPrefix ? `${card.dirPrefix}/${card.slug}` : card.slug;
+
+      const item = {
+        slug: prefixedSlug,
+        title: String(data.title || card.slug),
+        firstParagraph,
+        matchLine: null,
+        links,
+      };
+
+      results.push(
+        options.compact
+          ? formatCompactSearchResult(item, card.score)
+          : formatSearchResult(item)
+      );
+    }
+
+    return { output: results.join(options.compact ? "\n" : "\n\n"), exitCode: 0, totalCount: scored.length };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { output: `Semantic search failed: ${message}`, exitCode: 1 };
   }
-  await cache.save();
-
-  // Embed the query
-  const [queryVector] = await provider.embed([query]);
-
-  // Run keyword matching for hybrid scoring (returns 0-1 normalized scores)
-  const keywordScores = await computeKeywordScores(query, allCards);
-
-  // Compute scores for all cards
-  type ScoredCard = { slug: string; store: CardStore; dirPrefix: string; score: number };
-  const scored: ScoredCard[] = [];
-
-  for (const card of allCards) {
-    const entry = cache.get(card.slug);
-    if (!entry) continue;
-
-    const semScore = cosineSimilarity(queryVector, entry.vector);
-    const kwScore = keywordScores.get(card.slug) ?? 0;
-
-    // Hybrid scoring: semantic + additive keyword boost
-    // Keyword match always helps, never hurts
-    const finalScore = semScore + 0.3 * kwScore;
-
-    scored.push({ slug: card.slug, store: card.store, dirPrefix: card.dirPrefix, score: finalScore });
-  }
-
-  // Sort descending by score, take top N
-  scored.sort((a, b) => b.score - a.score);
-  const topCards = scored.slice(0, limit);
-
-  const results: string[] = [];
-  for (const card of topCards) {
-    const raw = await card.store.readCard(card.slug);
-    const { data, content } = parseFrontmatter(raw);
-    const links = extractLinks(content);
-    const paragraphs = content.trim().split(/\n\n+/);
-    const firstParagraph = paragraphs[0]?.trim() || "";
-
-    const prefixedSlug = shouldPrefix ? `${card.dirPrefix}/${card.slug}` : card.slug;
-
-    const item = {
-      slug: prefixedSlug,
-      title: String(data.title || card.slug),
-      firstParagraph,
-      matchLine: null,
-      links,
-    };
-
-    results.push(
-      options.compact
-        ? formatCompactSearchResult(item, card.score)
-        : formatSearchResult(item)
-    );
-  }
-
-  return { output: results.join(options.compact ? "\n" : "\n\n"), exitCode: 0, totalCount: scored.length };
 }
 
 /** Compute keyword coverage scores per card slug (ranked OR, not AND boolean). */

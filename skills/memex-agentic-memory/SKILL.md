@@ -17,6 +17,13 @@ retrieval, and deliberate linking.
 
 **This skill is experimental and requires opt-in.**
 
+## Helios Protocol Rules
+
+- Retrieve first: before task work, search memory for relevant context and prefer `type: learning` and `type: error` cards. State what was found and how it changes the plan.
+- Populate fields: every new card must include `type` and `maturity`.
+- Don't-save threshold: highest priority. Never write a card that can be regenerated in one step from an existing card; skip trivia and obvious facts.
+- End-with-learning/error: every non-trivial task ends with exactly one `type: learning` or `type: error` card.
+
 ## Prerequisite: Feature Flag Guard
 
 Before proceeding, locate `.memexrc` using the same precedence as core memex:
@@ -45,16 +52,21 @@ fallback or MCP tools.
 
 ## Workflow
 
+### Step 0: Retrieve First
+
+Before starting task work, run task-specific recall. Prefer cards whose frontmatter has `type: learning` or `type: error`, read the relevant candidates, then state what was found and how it changes the plan. If nothing useful is found, state that and proceed.
+
 ### Step 1: Input Triage
 
 Identify whether there is a memory-worthy insight from the completed work.
 
-Skip if the content is:
+Skip creating a new standalone card if the content is:
 - Temporary or session-specific (current task state, in-progress work)
 - Obvious or well-known (standard library usage, common patterns)
 - Not reusable across future sessions
+- Regenerable in one step from an existing card
 
-If nothing is worth remembering, stop here.
+If nothing is worth remembering, do not create a duplicate insight card. For a completed non-trivial task, still write exactly one `type: learning` or `type: error` task-end card that records the reusable outcome or confirms that no new durable pattern was added.
 
 ### Step 2: Draft Atomic Card
 
@@ -75,6 +87,8 @@ Generate candidate metadata as simple string fields:
 title: <title>
 created: <YYYY-MM-DD>
 source: <client>
+type: <decision|fact|idea|insight|deadend|source|question|moc|learning|error>
+maturity: <seedling|budding|evergreen>
 category: <optional>
 context: <one sentence explaining domain and purpose>
 keywords: <3-8 salient terms, comma-separated>
@@ -155,6 +169,8 @@ memex write <slug> << 'EOF'
 title: <title>
 created: <YYYY-MM-DD>
 source: <client>
+type: <type>
+maturity: <maturity>
 category: <optional>
 context: <one sentence>
 keywords: <comma-separated terms>
@@ -181,7 +197,8 @@ memex read <slug>
 ```
 
 Confirm:
-- Required frontmatter exists (title, created, source)
+- Required frontmatter exists (title, created, source, type)
+- Maturity exists or reads as `seedling`
 - Wikilinks are syntactically valid (`[[slug]]` format)
 - Body contains the intended insight
 
@@ -195,6 +212,8 @@ Confirm:
 - **No auto-linking**: Never add links based solely on keyword overlap or embedding score.
 - **No silent mutation**: Never update an existing card without the preview step.
 - **Preserve frontmatter**: When updating, copy all existing frontmatter fields. Only change fields explicitly previewed.
+- **Field population**: Every new card sets `type` and `maturity`.
+- **End card**: A completed non-trivial task writes exactly one `type: learning` or `type: error` card.
 - **Metadata as strings**: Use comma-separated strings for keywords/tags, not arrays.
 - **No raw secrets**: Never search for or write actual secrets, credentials, tokens, or exact secret file contents. Use redacted examples and abstract descriptions instead.
 - **Fallback**: If the feature flag is disabled, use `memex-retro` instead.

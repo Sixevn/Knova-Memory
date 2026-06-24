@@ -5,9 +5,14 @@ export interface ParsedCard {
   content: string;
 }
 
+const DEFAULT_MATURITY = "seedling";
+
 export function parseFrontmatter(raw: string): ParsedCard {
   try {
     const { data, content } = matter(raw);
+    if (Object.keys(data).length > 0 && data.maturity === undefined) {
+      data.maturity = DEFAULT_MATURITY;
+    }
     return { data, content };
   } catch {
     // Frontmatter parse failed (e.g. YAML special chars like # in values).

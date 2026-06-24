@@ -109,6 +109,28 @@ describe("High-level operations", () => {
     expect(text).toContain("My Insight");
     expect(text).toContain("architecture");
     expect(text).toContain("test-client");
+    expect(text).toContain("type: learning");
+    expect(text).toContain("maturity: seedling");
+  });
+
+  it("memex_retro can write an error card", async () => {
+    await setup();
+    const result = await client.callTool({
+      name: "memex_retro",
+      arguments: {
+        slug: "failed-install-pattern",
+        title: "Failed Install Pattern",
+        body: "Ollama was unreachable during semantic search.",
+        type: "error",
+        maturity: "budding",
+      },
+    });
+    expect(result.isError).toBeFalsy();
+
+    const readResult = await client.callTool({ name: "memex_read", arguments: { slug: "failed-install-pattern" } });
+    const text = (readResult.content as Array<{ text: string }>)[0].text;
+    expect(text).toContain("type: error");
+    expect(text).toContain("maturity: budding");
   });
 
   it("memex_retro rejects actual token values", async () => {

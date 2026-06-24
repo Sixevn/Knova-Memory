@@ -7236,6 +7236,9 @@ var require_gray_matter = __commonJS({
 function parseFrontmatter(raw) {
   try {
     const { data, content } = (0, import_gray_matter.default)(raw);
+    if (Object.keys(data).length > 0 && data.maturity === void 0) {
+      data.maturity = DEFAULT_MATURITY;
+    }
     return { data, content };
   } catch {
     const stripped = raw.replace(/^---[\s\S]*?---\n?/, "");
@@ -7271,11 +7274,12 @@ function extractLinks(body) {
   }
   return [...links];
 }
-var import_gray_matter;
+var import_gray_matter, DEFAULT_MATURITY;
 var init_parser = __esm({
   "src/lib/parser.ts"() {
     "use strict";
     import_gray_matter = __toESM(require_gray_matter(), 1);
+    DEFAULT_MATURITY = "seedling";
   }
 });
 
@@ -7436,6 +7440,20 @@ async function writeCommand(store, slug, input) {
   if (missing.length > 0) {
     return { success: false, error: `Missing required fields: ${missing.join(", ")}` };
   }
+  const type = typeof data.type === "string" ? data.type : "";
+  if (!ALLOWED_TYPES.has(type)) {
+    return {
+      success: false,
+      error: `Invalid type: ${String(data.type)}. Allowed values: ${[...ALLOWED_TYPES].join(", ")}`
+    };
+  }
+  const maturity = typeof data.maturity === "string" ? data.maturity : "";
+  if (!ALLOWED_MATURITY.has(maturity)) {
+    return {
+      success: false,
+      error: `Invalid maturity: ${String(data.maturity)}. Allowed values: ${[...ALLOWED_MATURITY].join(", ")}`
+    };
+  }
   const today = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
   data.modified = today;
   if (data.created instanceof Date) {
@@ -7445,13 +7463,26 @@ async function writeCommand(store, slug, input) {
   await store.writeCard(slug, output);
   return { success: true, warnings: safety.warnings };
 }
-var REQUIRED_FIELDS;
+var REQUIRED_FIELDS, ALLOWED_TYPES, ALLOWED_MATURITY;
 var init_write = __esm({
   "src/commands/write.ts"() {
     "use strict";
     init_parser();
     init_sensitive_input();
-    REQUIRED_FIELDS = ["title", "created", "source"];
+    REQUIRED_FIELDS = ["title", "created", "source", "type"];
+    ALLOWED_TYPES = /* @__PURE__ */ new Set([
+      "decision",
+      "fact",
+      "idea",
+      "insight",
+      "deadend",
+      "source",
+      "question",
+      "moc",
+      "learning",
+      "error"
+    ]);
+    ALLOWED_MATURITY = /* @__PURE__ */ new Set(["seedling", "budding", "evergreen"]);
   }
 });
 
@@ -8131,6 +8162,9 @@ function matchTokenInField(token, field, fields, originalToken) {
       }
       return 0;
     }
+    case "type": {
+      return fields.type.toLowerCase() === t ? weight : 0;
+    }
     case "category": {
       const cat = fields.category.toLowerCase();
       if (cat === t) return weight;
@@ -8191,6 +8225,7 @@ function buildSearchableFields(slug, data, content, wikilinks) {
     tags = rawTags.split(",").map((t) => t.trim()).filter(Boolean);
   }
   const category = typeof data.category === "string" ? data.category : "";
+  const type = typeof data.type === "string" ? data.type : "";
   const headings = [];
   for (const line of content.split("\n")) {
     if (/^#{1,6}\s/.test(line)) {
@@ -8198,7 +8233,7 @@ function buildSearchableFields(slug, data, content, wikilinks) {
     }
   }
   const bodyLines = content.split("\n");
-  return { slug, title, tags, category, headings, wikilinks, body: content, bodyLines };
+  return { slug, title, tags, type, category, headings, wikilinks, body: content, bodyLines };
 }
 function scoreCard(tokens, originalTokens, fields) {
   const effectiveTokens = tokens.length;
@@ -8312,6 +8347,7 @@ var init_scoring = __esm({
       slug: 5,
       title: 5,
       tags: 4,
+      type: 4,
       category: 3,
       headings: 3,
       wikilinks: 2,
@@ -8390,7 +8426,8 @@ var init_scoring = __esm({
       "category",
       "headings",
       "wikilinks",
-      "body"
+      "body",
+      "type"
     ];
     LOW_SIGNAL_TOKENS = /* @__PURE__ */ new Set([
       "guide",
@@ -8640,46 +8677,51 @@ async function semanticSearch(query, allCards, shouldPrefix, options2) {
       return { output: message, exitCode: 1 };
     }
   }
-  const memexHome = options2.memexHome ?? "";
-  const cache = new EmbeddingCache(memexHome, provider.model);
-  await cache.load();
-  for (const { store: s } of groupByStore(allCards)) {
-    await embedCards(s, provider, cache);
+  try {
+    const memexHome = options2.memexHome ?? "";
+    const cache = new EmbeddingCache(memexHome, provider.model);
+    await cache.load();
+    for (const { store: s } of groupByStore(allCards)) {
+      await embedCards(s, provider, cache);
+    }
+    await cache.save();
+    const [queryVector] = await provider.embed([query]);
+    const keywordScores = await computeKeywordScores(query, allCards);
+    const scored = [];
+    for (const card of allCards) {
+      const entry = cache.get(card.slug);
+      if (!entry) continue;
+      const semScore = cosineSimilarity(queryVector, entry.vector);
+      const kwScore = keywordScores.get(card.slug) ?? 0;
+      const finalScore = semScore + 0.3 * kwScore;
+      scored.push({ slug: card.slug, store: card.store, dirPrefix: card.dirPrefix, score: finalScore });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    const topCards = scored.slice(0, limit);
+    const results = [];
+    for (const card of topCards) {
+      const raw = await card.store.readCard(card.slug);
+      const { data, content } = parseFrontmatter(raw);
+      const links = extractLinks(content);
+      const paragraphs = content.trim().split(/\n\n+/);
+      const firstParagraph = paragraphs[0]?.trim() || "";
+      const prefixedSlug = shouldPrefix ? `${card.dirPrefix}/${card.slug}` : card.slug;
+      const item = {
+        slug: prefixedSlug,
+        title: String(data.title || card.slug),
+        firstParagraph,
+        matchLine: null,
+        links
+      };
+      results.push(
+        options2.compact ? formatCompactSearchResult(item, card.score) : formatSearchResult(item)
+      );
+    }
+    return { output: results.join(options2.compact ? "\n" : "\n\n"), exitCode: 0, totalCount: scored.length };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { output: `Semantic search failed: ${message}`, exitCode: 1 };
   }
-  await cache.save();
-  const [queryVector] = await provider.embed([query]);
-  const keywordScores = await computeKeywordScores(query, allCards);
-  const scored = [];
-  for (const card of allCards) {
-    const entry = cache.get(card.slug);
-    if (!entry) continue;
-    const semScore = cosineSimilarity(queryVector, entry.vector);
-    const kwScore = keywordScores.get(card.slug) ?? 0;
-    const finalScore = semScore + 0.3 * kwScore;
-    scored.push({ slug: card.slug, store: card.store, dirPrefix: card.dirPrefix, score: finalScore });
-  }
-  scored.sort((a, b) => b.score - a.score);
-  const topCards = scored.slice(0, limit);
-  const results = [];
-  for (const card of topCards) {
-    const raw = await card.store.readCard(card.slug);
-    const { data, content } = parseFrontmatter(raw);
-    const links = extractLinks(content);
-    const paragraphs = content.trim().split(/\n\n+/);
-    const firstParagraph = paragraphs[0]?.trim() || "";
-    const prefixedSlug = shouldPrefix ? `${card.dirPrefix}/${card.slug}` : card.slug;
-    const item = {
-      slug: prefixedSlug,
-      title: String(data.title || card.slug),
-      firstParagraph,
-      matchLine: null,
-      links
-    };
-    results.push(
-      options2.compact ? formatCompactSearchResult(item, card.score) : formatSearchResult(item)
-    );
-  }
-  return { output: results.join(options2.compact ? "\n" : "\n\n"), exitCode: 0, totalCount: scored.length };
 }
 async function computeKeywordScores(query, allCards) {
   const scores = /* @__PURE__ */ new Map();
@@ -8910,6 +8952,37 @@ async function ghAvailable() {
   } catch {
     return false;
   }
+}
+function diagnoseGitError(errMsg, remote) {
+  const msg = errMsg.toLowerCase();
+  if (msg.includes("permission denied") || msg.includes("publickey") || msg.includes("authentication failed")) {
+    const isSSH = remote && (remote.startsWith("git@") || remote.includes("ssh://"));
+    if (isSSH) {
+      return `
+
+Diagnosis: SSH authentication failed.
+  1. Check your SSH key: ssh -T git@github.com
+  2. If no key exists: ssh-keygen -t ed25519 && ssh-add ~/.ssh/id_ed25519
+  3. Add the public key to GitHub: https://github.com/settings/keys
+  Or switch to HTTPS: memex sync --init https://github.com/USER/memex-cards.git`;
+    }
+    return `
+
+Diagnosis: Authentication failed.
+  For HTTPS: run \`gh auth login\` or check your git credential helper.
+  For SSH: run \`ssh -T git@github.com\` to verify your key.`;
+  }
+  if (msg.includes("could not resolve host") || msg.includes("network is unreachable")) {
+    return `
+
+Diagnosis: Network error. Check your internet connection.`;
+  }
+  if (msg.includes("repository not found") || msg.includes("does not exist")) {
+    return `
+
+Diagnosis: Remote repository not found. Verify the URL exists and you have access.`;
+  }
+  return "";
 }
 async function detectRemoteBranch(home) {
   try {
@@ -9155,7 +9228,13 @@ Then resolve conflicts and run \`memex sync --init\` again.`
             if (err.message?.includes("Merge conflict")) throw err;
           }
         }
-        await execGitFile(["-C", this.home, "push", "-u", "origin", "HEAD"]);
+        try {
+          await execGitFile(["-C", this.home, "push", "-u", "origin", "HEAD"]);
+        } catch (err) {
+          const errMsg = err.message;
+          const hint = diagnoseGitError(errMsg, url2);
+          throw new Error(`Push to remote failed: ${errMsg}${hint}`);
+        }
         await writeSyncConfig(this.home, {
           remote: url2,
           adapter: "git",
@@ -9206,7 +9285,12 @@ Then resolve conflicts and run \`memex sync --init\` again.`
         }
         try {
           await execGitFile(["-C", this.home, "fetch", "origin"]);
-        } catch {
+        } catch (err) {
+          const errMsg = err.message || "";
+          const hint = diagnoseGitError(errMsg, config2.remote);
+          if (hint) {
+            return { success: false, message: `Fetch failed: ${errMsg}${hint}` };
+          }
           return { success: true, message: "Offline, using local data." };
         }
         try {
@@ -9309,7 +9393,9 @@ Then resolve conflicts and run \`memex sync --init\` again.`
         try {
           await execGitFile(["-C", this.home, "push", "origin", "HEAD"]);
         } catch (err) {
-          return { success: false, message: `Push failed: ${err.message}` };
+          const errMsg = err.message;
+          const hint = diagnoseGitError(errMsg, config2.remote);
+          return { success: false, message: `Push failed: ${errMsg}${hint}` };
         }
         config2.lastSync = (/* @__PURE__ */ new Date()).toISOString();
         await writeSyncConfig(this.home, config2);
@@ -40912,15 +40998,19 @@ function registerOperations(server, store, hooks, home, getClientName) {
       slug: external_exports3.string().describe("Card slug in kebab-case"),
       title: external_exports3.string().describe("Card title (keep short, \u226460 chars, noun phrase not full sentence)"),
       body: external_exports3.string().describe("Card body in markdown with [[wikilinks]]. Do not include raw secrets or credential values."),
-      category: external_exports3.string().optional().describe("Category (e.g. frontend, architecture, devops, bugfix)")
+      category: external_exports3.string().optional().describe("Category (e.g. frontend, architecture, devops, bugfix)"),
+      type: external_exports3.enum(["learning", "error"]).optional().describe("Task-end card type. Use learning for reusable knowledge, error for reusable failure/recovery patterns."),
+      maturity: external_exports3.enum(["seedling", "budding", "evergreen"]).optional().describe("Knowledge maturity. Defaults to seedling.")
     })
-  }, async ({ slug, title, body, category }) => {
+  }, async ({ slug, title, body, category, type, maturity }) => {
     await hooks.run("pre", "retro");
     const today = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
     const data = {
       title,
       created: today,
-      source: getClientName()
+      source: getClientName(),
+      type: type ?? "learning",
+      maturity: maturity ?? "seedling"
     };
     if (category) data.category = category;
     const content = stringifyFrontmatter(body, data);
@@ -41007,7 +41097,7 @@ ${formatWarnings(result.warnings)}` : "";
       file_path: external_exports3.string().describe("Path to flomo HTML export file (.html or .htm)")
     })
   }, async ({ file_path }) => {
-    const { readFile: readFile10 } = await import("node:fs/promises");
+    const { readFile: readFile11 } = await import("node:fs/promises");
     const { resolve: resolve3, extname } = await import("node:path");
     const ext = extname(file_path).toLowerCase();
     if (ext !== ".html" && ext !== ".htm") {
@@ -41028,7 +41118,7 @@ ${formatWarnings(result.warnings)}` : "";
     }
     let html;
     try {
-      html = await readFile10(resolved, "utf-8");
+      html = await readFile11(resolved, "utf-8");
     } catch {
       return { content: [{ type: "text", text: `Error: Cannot read file: ${file_path}` }], isError: true };
     }
@@ -41375,6 +41465,65 @@ var init_stdio2 = __esm({
   }
 });
 
+// src/commands/mcp-config.ts
+var mcp_config_exports = {};
+__export(mcp_config_exports, {
+  configureMcp: () => configureMcp
+});
+import { readFile as readFile10, writeFile as writeFile6, mkdir as mkdir4 } from "node:fs/promises";
+import { join as join16, dirname as dirname9 } from "node:path";
+import { homedir as homedir4 } from "node:os";
+async function configureMcp(opts) {
+  const mcpServers = { memex: MCP_ENTRY };
+  if (opts.claudeCode) {
+    return await writeClaudeCodeConfig(mcpServers);
+  }
+  const output = JSON.stringify({ mcpServers }, null, 2);
+  if (opts.json) {
+    return { success: true, output };
+  }
+  return {
+    success: true,
+    output: output + "\n\nAdd the above to your MCP client config.\nFor Claude Code: memex mcp-config --claude-code"
+  };
+}
+async function writeClaudeCodeConfig(mcpServers) {
+  const settingsPath = join16(homedir4(), ".claude", "settings.json");
+  let settings = {};
+  try {
+    const raw = await readFile10(settingsPath, "utf-8");
+    settings = JSON.parse(raw);
+  } catch {
+  }
+  const existing = settings.mcpServers || {};
+  if (existing.memex) {
+    return {
+      success: true,
+      output: `memex MCP already configured in ${settingsPath}
+Current config: ${JSON.stringify(existing.memex)}`
+    };
+  }
+  settings.mcpServers = { ...existing, ...mcpServers };
+  await mkdir4(dirname9(settingsPath), { recursive: true });
+  await writeFile6(settingsPath, JSON.stringify(settings, null, 2) + "\n", "utf-8");
+  return {
+    success: true,
+    output: `\u2713 memex MCP server added to ${settingsPath}
+
+Restart Claude Code to activate. The agent will now have access to memex_recall, memex_retro, and other memory tools.`
+  };
+}
+var MCP_ENTRY;
+var init_mcp_config = __esm({
+  "src/commands/mcp-config.ts"() {
+    "use strict";
+    MCP_ENTRY = {
+      command: "memex",
+      args: ["mcp"]
+    };
+  }
+});
+
 // node_modules/commander/esm.mjs
 var import_index = __toESM(require_commander(), 1);
 var {
@@ -41400,7 +41549,7 @@ init_read();
 init_search();
 init_links();
 init_archive();
-import { join as join16, dirname as dirname9 } from "node:path";
+import { join as join17, dirname as dirname10 } from "node:path";
 import { readFileSync as readFileSync3 } from "node:fs";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
@@ -42227,14 +42376,14 @@ ${lines.join("\n")}`;
 // src/cli.ts
 init_organize();
 init_flomo();
-var __dirname3 = dirname9(fileURLToPath3(import.meta.url));
-var pkg2 = JSON.parse(readFileSync3(join16(__dirname3, "..", "package.json"), "utf-8"));
+var __dirname3 = dirname10(fileURLToPath3(import.meta.url));
+var pkg2 = JSON.parse(readFileSync3(join17(__dirname3, "..", "package.json"), "utf-8"));
 async function getStore(opts) {
   const home = await resolveMemexHome();
   await warnIfEmptyCards(home);
   const config2 = await readConfig(home);
   const nestedSlugs = opts?.nested ?? config2.nestedSlugs;
-  return new CardStore(join16(home, "cards"), join16(home, "archive"), nestedSlugs);
+  return new CardStore(join17(home, "cards"), join17(home, "archive"), nestedSlugs);
 }
 function exit(code) {
   if (process.stdout.writableLength === 0) {
@@ -42378,6 +42527,15 @@ program2.command("mcp").description("Start MCP server (stdio transport)").action
   console.error("memex MCP server running on stdio");
   await server.connect(transport);
 });
+program2.command("mcp-config").description("Configure memex MCP server for Claude Code or other clients").option("--claude-code", "Write mcpServers entry into ~/.claude/settings.json").option("--json", "Print mcpServers JSON to stdout (for manual config)").action(async (opts) => {
+  const { configureMcp: configureMcp2 } = await Promise.resolve().then(() => (init_mcp_config(), mcp_config_exports));
+  const result = await configureMcp2(opts);
+  if (result.output) process.stdout.write(result.output + "\n");
+  if (!result.success) {
+    if (result.error) process.stderr.write(result.error + "\n");
+    exit(1);
+  }
+});
 program2.command("import [source]").description("Import memories from other tools (openclaw, ...)").option("--dry-run", "Preview without writing").option("--dir <path>", "Override source directory").action(async (source, opts) => {
   const store = await getStore();
   const result = await importCommand(store, source, opts);
@@ -42390,8 +42548,8 @@ program2.command("import [source]").description("Import memories from other tool
 program2.command("doctor").description("Check memex health and configuration").option("--check-collisions", "Check for slug collisions in basename mode").option("--verbose", "Show detailed output for warnings").option("--json", "Output results as JSON for programmatic use").option("--extra-dirs <dirs>", "Comma-separated extra directories for link resolution").action(async (opts) => {
   const home = await resolveMemexHome();
   const config2 = await readConfig(home);
-  const cardsDir = join16(home, "cards");
-  const archiveDir = join16(home, "archive");
+  const cardsDir = join17(home, "cards");
+  const archiveDir = join17(home, "archive");
   if (opts.checkCollisions) {
     const result = await doctorCommand(cardsDir, archiveDir, opts.json);
     if (result.output) process.stdout.write(result.output + "\n");
@@ -42405,8 +42563,8 @@ program2.command("doctor").description("Check memex health and configuration").o
 });
 program2.command("migrate").description("Migrate memex configuration").option("--enable-nested", "Enable nestedSlugs in config").action(async (opts) => {
   const home = await resolveMemexHome();
-  const cardsDir = join16(home, "cards");
-  const archiveDir = join16(home, "archive");
+  const cardsDir = join17(home, "cards");
+  const archiveDir = join17(home, "archive");
   if (opts.enableNested) {
     const result = await migrateCommand(home, cardsDir, archiveDir);
     if (result.output) process.stdout.write(result.output + "\n");

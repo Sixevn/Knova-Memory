@@ -75,8 +75,10 @@ export function registerOperations(
       title: z.string().describe("Card title (keep short, ≤60 chars, noun phrase not full sentence)"),
       body: z.string().describe("Card body in markdown with [[wikilinks]]. Do not include raw secrets or credential values."),
       category: z.string().optional().describe("Category (e.g. frontend, architecture, devops, bugfix)"),
+      type: z.enum(["learning", "error"]).optional().describe("Task-end card type. Use learning for reusable knowledge, error for reusable failure/recovery patterns."),
+      maturity: z.enum(["seedling", "budding", "evergreen"]).optional().describe("Knowledge maturity. Defaults to seedling."),
     }),
-  }, async ({ slug, title, body, category }) => {
+  }, async ({ slug, title, body, category, type, maturity }) => {
     await hooks.run("pre", "retro");
 
     const today = new Date().toISOString().split("T")[0];
@@ -84,6 +86,8 @@ export function registerOperations(
       title,
       created: today,
       source: getClientName(),
+      type: type ?? "learning",
+      maturity: maturity ?? "seedling",
     };
     if (category) data.category = category;
     const content = stringifyFrontmatter(body, data);

@@ -17,7 +17,9 @@ Before writing a card, verify:
 - [ ] **Atomic** — one insight per card. If you can split it, do.
 - [ ] **Own words** — distill and rephrase, don't copy-paste. This is the Feynman method: if you can't explain it simply, you don't understand it well enough.
 - [ ] **Non-obvious** — would this change how you approach a similar task in the future? If not, skip it.
+- [ ] **Not regenerable** — never write a card you could regenerate in one step from an existing card.
 - [ ] **Linked in context** — `[[wikilinks]]` are embedded in sentences explaining *why* the relationship exists.
+- [ ] **Typed and matured** — every new card has `type` and `maturity`.
 
 ## Card Format
 
@@ -26,7 +28,9 @@ Before writing a card, verify:
 title: "Short Noun Phrase ≤60 chars"
 created: "YYYY-MM-DD"
 source: "<auto-filled by client>"
-tags: [domain-tag, type-tag]
+type: "learning"
+maturity: "seedling"
+tags: "domain-tag, type-tag"
 category: "<domain>"
 ---
 
@@ -42,12 +46,14 @@ This relates to [[other-card]] because <explanation of the relationship>.
 | `title`   | ✅       | Noun phrase, ≤60 chars          |
 | `created` | ✅       | ISO date `YYYY-MM-DD`           |
 | `source`  | ✅       | Auto-filled by MCP/CLI client   |
+| `type`    | ✅       | `decision`, `fact`, `idea`, `insight`, `deadend`, `source`, `question`, `moc`, `learning`, or `error` |
 
 ### Optional Frontmatter
 
 | Field      | Format                  | Notes                                    |
 |------------|-------------------------|------------------------------------------|
-| `tags`     | YAML list               | See [Tag System](#tag-system) below       |
+| `maturity` | `seedling`, `budding`, or `evergreen` | Defaults to `seedling` on read when absent |
+| `tags`     | Comma-separated string  | See [Tag System](#tag-system) below       |
 | `category` | Single string           | See [Categories](#categories) below       |
 | `links`    | YAML list of slugs      | Explicit links (in addition to wikilinks) |
 | `status`   | `conflict` / `draft`    | Set by organize skill when needed         |
@@ -209,7 +215,7 @@ The core memex workflow is a learning cycle:
 
 - **Recall** (task start) — search for relevant prior knowledge before starting work. Avoid repeating past mistakes.
 - **Work** — do the actual task, informed by what you recalled.
-- **Retro** (task end) — reflect on what you learned. Write cards for non-obvious insights only.
+- **Retro** (task end) — reflect on what you learned. Write exactly one `type: learning` or `type: error` card for the reusable outcome of a non-trivial task. Skip trivia and never write a card that is regenerable in one step from an existing card.
 
 This loop is implemented by the `memex-recall` and `memex-retro` skills. The key insight: **retro is not just documentation — it's how you learn**. Writing in your own words forces deeper understanding than simply bookmarking a Stack Overflow link.
 
@@ -276,7 +282,9 @@ For easy lookup, here's the complete format in one block:
 title: "Descriptive Noun Phrase ≤60 chars"
 created: "2025-01-15"
 source: "<auto>"
-tags: [typescript, gotcha]
+type: "learning"
+maturity: "seedling"
+tags: "typescript, gotcha"
 category: "backend"
 ---
 
