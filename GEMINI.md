@@ -10,7 +10,7 @@ Zettelkasten memory for AI agents. Markdown cards in `~/.memex/cards/` with `[[w
 
 When operating as a Helios memory layer, use this loop: retrieve -> observe -> draft -> enrich -> retrieve related cards -> decide -> write -> verify.
 
-1. **Retrieve-first**: before task work, query memory for relevant context. Prefer `type: learning` and `type: error` cards, then state what was found and how it changes the plan.
+1. **Retrieve-first**: before task work or before performing an operation with requirements, query memory for both the topic being discussed and the operation's requirements or procedure. Ask "what does this operation require that a past task may have recorded?" and search for that too. Prefer `type: learning` and `type: error` cards, then state what was found and how it changes the plan.
 2. **Field population**: every new card sets `type` and `maturity`. Allowed `type` values are `decision`, `fact`, `idea`, `insight`, `deadend`, `source`, `question`, `moc`, `learning`, and `error`. Allowed `maturity` values are `seedling`, `budding`, and `evergreen`.
 3. **Don't-save threshold**: highest priority. Never write a card that can be regenerated in one step from an existing card; skip trivia and obvious facts.
 4. **End-with-learning/error**: every non-trivial task ends by writing exactly one `type: learning` or `type: error` card.

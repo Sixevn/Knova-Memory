@@ -128,6 +128,22 @@ need server-side revocation via [[blacklist-pattern]].
 **Optional `maturity` values**: `seedling`, `budding`, `evergreen`; absent legacy values read as `seedling`
 **Auto-managed**: `modified` (updated on every write), `source` (injected by MCP server from clientInfo)
 
+Required frontmatter is enforced by `writeCommand()` in `src/commands/write.ts`; `parseFrontmatter()` in `src/lib/parser.ts` supplies the default `maturity: seedling` when a card has frontmatter but omits `maturity`.
+
+Worked minimal Knova card:
+
+```markdown
+---
+title: Token Revocation Pattern
+created: 2026-06-24
+source: codex
+type: learning
+---
+
+Stateless JWTs still need server-side revocation when logout or account lockout must take effect before token expiry.
+Use [[blacklist-pattern]] for short-lived exceptions and keep the token TTL low.
+```
+
 ### Slug Rules
 
 - **Format**: kebab-case, lowercase English, 3-60 chars
